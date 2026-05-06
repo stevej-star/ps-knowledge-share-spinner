@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wheel of Doom - Knowledge Share Topic Picker</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+    h1 { font-size: 2.5rem; margin-bottom: 20px; background: linear-gradient(135deg, #e94560, #0f3460); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .container { display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+    .wheel-section { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+    .wheel-wrapper { position: relative; width: 420px; height: 420px; }
+    canvas { width: 420px; height: 420px; border-radius: 50%; box-shadow: 0 0 30px rgba(233,69,96,0.3); }
+    .pointer { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 18px solid transparent; border-right: 18px solid transparent; border-top: 36px solid #e94560; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); z-index: 10; }
+    #spinBtn { padding: 14px 48px; font-size: 1.3rem; font-weight: 700; border: none; border-radius: 8px; background: linear-gradient(135deg, #e94560, #c23152); color: white; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+    #spinBtn:hover { transform: scale(1.05); box-shadow: 0 4px 20px rgba(233,69,96,0.4); }
+    #spinBtn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .sidebar { background: #16213e; border-radius: 12px; padding: 24px; width: 300px; }
+    .sidebar h2 { font-size: 1.2rem; margin-bottom: 12px; color: #e94560; }
+    .topic-input { display: flex; gap: 8px; margin-bottom: 16px; }
+    .topic-input input { flex: 1; padding: 8px 12px; border: 1px solid #0f3460; border-radius: 6px; background: #1a1a2e; color: #eee; font-size: 0.95rem; }
+    .topic-input button { padding: 8px 14px; border: none; border-radius: 6px; background: #0f3460; color: #eee; cursor: pointer; font-weight: 600; }
+    .topic-input button:hover { background: #1a4a8a; }
+    .bulk-input { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .bulk-input textarea { width: 100%; height: 80px; padding: 8px 12px; border: 1px solid #0f3460; border-radius: 6px; background: #1a1a2e; color: #eee; font-size: 0.85rem; font-family: inherit; resize: vertical; }
+    .bulk-input button { padding: 8px 14px; border: none; border-radius: 6px; background: #0f3460; color: #eee; cursor: pointer; font-weight: 600; align-self: flex-end; }
+    .bulk-input button:hover { background: #1a4a8a; }
+    .topic-list { list-style: none; max-height: 350px; overflow-y: auto; }
+    .topic-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 6px; margin-bottom: 4px; font-size: 0.9rem; }
+    .topic-list li .swatch { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 8px; flex-shrink: 0; }
+    .topic-list li .topic-name { flex: 1; }
+    .topic-list li button { background: none; border: none; color: #e94560; cursor: pointer; font-size: 1.1rem; padding: 0 4px; }
+    .result-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); justify-content: center; align-items: center; z-index: 100; }
+    .result-overlay.show { display: flex; }
+    .result-card { background: #16213e; border: 2px solid #e94560; border-radius: 16px; padding: 40px 50px; text-align: center; animation: popIn 0.3s ease-out; }
+    .result-card h2 { font-size: 1.2rem; color: #aaa; margin-bottom: 10px; }
+    .result-card .topic { font-size: 2rem; font-weight: 700; color: #e94560; }
+    .result-card button { margin-top: 24px; padding: 10px 30px; border: none; border-radius: 6px; background: #0f3460; color: #eee; font-size: 1rem; cursor: pointer; }
+    @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  </style>
+</head>
+<body>
+  <h1>Wheel of Doom</h1>
+  <div class="container">
+    <div class="wheel-section">
+      <div class="wheel-wrapper">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="840" height="840"></canvas>
+      </div>
+      <button id="spinBtn">SPIN</button>
+    </div>
+    <div class="sidebar">
+      <h2>Topics</h2>
+      <div class="topic-input">
+        <input type="text" id="topicInput" placeholder="Add a topic..." />
+        <button id="addBtn">Add</button>
+      </div>
+      <div class="bulk-input">
+        <textarea id="bulkInput" placeholder="Paste multiple topics (one per line)..."></textarea>
+        <button id="bulkBtn">Add All</button>
+      </div>
+      <button id="clearBtn" style="width:100%;padding:8px;border:none;border-radius:6px;background:#e94560;color:#eee;cursor:pointer;font-weight:600;margin-bottom:12px;">Clear All</button>
+      <ul class="topic-list" id="topicList"></ul>
+    </div>
+  </div>
+  <div class="result-overlay" id="resultOverlay">
+    <div class="result-card">
+      <h2>The next topic is...</h2>
+      <div class="topic" id="resultTopic"></div>
+      <button id="closeResult">Got it!</button>
+    </div>
+  </div>
+  <script>
+    const COLORS = ['#e94560','#0f3460','#533483','#e78ea9','#1b9aaa','#f4a261','#2a9d8f','#e76f51','#6a4c93','#1982c4','#8ac926','#ff595e'];
+    let topics = JSON.parse(localStorage.getItem('wod-topics')) || ['TypeScript','AWS','Docker','Kubernetes','CI/CD','Testing','Security','Observability'];
+    let angle = 0, spinning = false;
+    const $ = id => document.getElementById(id);
+    const [canvas, spinBtn, topicInput, topicListEl, resultOverlay, resultTopic] = ['wheel','spinBtn','topicInput','topicList','resultOverlay','resultTopic'].map($);
+    const ctx = canvas.getContext('2d');
+    const PI2 = Math.PI * 2;
+
+    function save() { localStorage.setItem('wod-topics', JSON.stringify(topics)); }
+
+    function drawWheel() {
+      const cx = canvas.width / 2, cy = cx, r = cx - 10;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!topics.length) {
+        ctx.fillStyle = '#16213e'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, PI2); ctx.fill();
+        ctx.fillStyle = '#aaa'; ctx.font = '28px Segoe UI, system-ui, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('Add some topics!', cx, cy); return;
+      }
+      const slice = PI2 / topics.length;
+      topics.forEach((topic, i) => {
+        const start = angle + i * slice;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, start, start + slice); ctx.closePath();
+        ctx.fillStyle = COLORS[i % COLORS.length]; ctx.fill();
+        ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(start + slice / 2);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 22px Segoe UI, system-ui, sans-serif';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4;
+        let label = topic, max = r - 40;
+        if (ctx.measureText(label).width > max) {
+          while (ctx.measureText(label + '...').width > max && label.length) label = label.slice(0, -1);
+          label += '...';
+        }
+        ctx.fillText(label, r - 20, 0); ctx.restore();
+      });
+      ctx.beginPath(); ctx.arc(cx, cy, 36, 0, PI2);
+      ctx.fillStyle = '#1a1a2e'; ctx.fill(); ctx.strokeStyle = '#e94560'; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    function renderList() {
+      topicListEl.innerHTML = topics.map((t, i) =>
+        `<li><span class="swatch" style="background:${COLORS[i % COLORS.length]}"></span><span class="topic-name">${t.replace(/</g,'&lt;')}</span><button onclick="removeTopic(${i})">\u00d7</button></li>`
+      ).join('');
+    }
+
+    function update() { save(); renderList(); drawWheel(); }
+
+    function addTopic() {
+      const val = topicInput.value.trim();
+      if (!val) return;
+      topics.push(val); topicInput.value = ''; update();
+    }
+
+    function bulkAdd() {
+      const lines = $('bulkInput').value.split('\n').map(s => s.trim().replace(/^\*+\s*/, '').trim()).filter(Boolean);
+      if (!lines.length) return;
+      topics.push(...lines); $('bulkInput').value = ''; update();
+    }
+
+    function clearAll() { topics = []; update(); }
+    function removeTopic(i) { topics.splice(i, 1); update(); }
+
+    function spin() {
+      if (spinning || !topics.length) return;
+      spinning = true; spinBtn.disabled = true;
+      const total = PI2 * (5 + Math.random() * 5), dur = 4000 + Math.random() * 1000;
+      const startA = angle, startT = performance.now();
+      (function animate(now) {
+        const p = Math.min((now - startT) / dur, 1);
+        angle = startA + total * (1 - Math.pow(1 - p, 3));
+        drawWheel();
+        if (p < 1) return requestAnimationFrame(animate);
+        spinning = false; spinBtn.disabled = false;
+        const norm = (((-angle - Math.PI / 2) % PI2) + PI2) % PI2;
+        resultTopic.textContent = topics[Math.floor(norm / (PI2 / topics.length))];
+        resultOverlay.classList.add('show');
+      })(performance.now());
+    }
+
+    spinBtn.onclick = spin;
+    $('addBtn').onclick = addTopic;
+    $('bulkBtn').onclick = bulkAdd;
+    $('clearBtn').onclick = clearAll;
+    topicInput.onkeydown = e => e.key === 'Enter' && addTopic();
+    $('closeResult').onclick = () => resultOverlay.classList.remove('show');
+    resultOverlay.onclick = e => e.target === resultOverlay && resultOverlay.classList.remove('show');
+    renderList(); drawWheel();
+  </script>
+</body>
+</html>
